@@ -15,12 +15,12 @@ class ValidationResults:
 
 def validate(file):
     """Checks format and length of the provided .fseq file"""
-    magic = file.read(4)
-    start, minor, major = struct.unpack("<HBB", file.read(4))
-    file.seek(10)
-    channel_count, frame_count, step_time = struct.unpack("<IIB", file.read(9))
-    file.seek(20)
-    compression_type, = struct.unpack("<B", file.read(1))
+    header = file.read(21)
+    if len(header) < 21:
+        raise ValidationError("Incomplete FSEQ header")
+    magic, start, minor, major = struct.unpack_from("<4sHBB", header)
+    channel_count, frame_count, step_time = struct.unpack_from("<IIB", header, 10)
+    compression_type = header[20]
 
     if (magic != b'PSEQ') or (start < 24) or (frame_count < 1) or (step_time < 15):
         raise ValidationError("Unknown file format, expected FSEQ v2.0")
@@ -38,6 +38,10 @@ def validate(file):
         print(f"Please report this message at https://github.com/teslamotors/light-show/issues")
         print("")
    
+    file.seek(0, 2)
+    if file.tell() < start + frame_count * channel_count:
+        raise ValidationError("Incomplete FSEQ frame data")
+
     return ValidationResults(frame_count, step_time, duration_s)
 
 if __name__ == "__main__":
